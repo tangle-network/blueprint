@@ -16,6 +16,8 @@ use blueprint_client_tangle::{TangleClient, TangleClientConfig, TangleSettings};
 use blueprint_crypto::BytesEncoding;
 use blueprint_crypto::k256::{K256Ecdsa, K256SigningKey};
 
+// Only the quote test signs as the deployer; it needs `keepers`, which builds `job_quote`.
+#[cfg(feature = "keepers")]
 const DEPLOYER_PRIVATE_KEY: &str =
     "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 use blueprint_keystore::backends::Backend;
@@ -222,7 +224,9 @@ async fn boot_testnet(test_name: &str) -> Result<Option<SeededTangleTestnet>> {
 /// submits it through `TangleClient::submit_job_from_quote`. The chain's
 /// `SignatureLib` verification is the third implementation of the digest
 /// (Rust SDK signer → tnt-core EIP-712 check); acceptance here closes the
-/// operator→buyer→chain loop end to end on the seeded LocalTestnet.
+/// operator→buyer→chain loop end to end on the seeded LocalTestnet. It needs the `keepers`
+/// feature, which builds `job_quote`; the other tests here run without it.
+#[cfg(feature = "keepers")]
 #[tokio::test]
 async fn submit_job_from_operator_signed_quote() -> Result<()> {
     run_anvil_test("submit_job_from_operator_signed_quote", async {

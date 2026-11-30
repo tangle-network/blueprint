@@ -110,7 +110,7 @@ impl<T> JobCall<T> {
     /// # Examples
     ///
     /// ```rust
-    /// use blueprint_sdk::JobCall;
+    /// use blueprint_core::JobCall;
     ///
     /// const MY_JOB_ID: u8 = 0;
     ///
@@ -129,8 +129,8 @@ impl<T> JobCall<T> {
     /// # Examples
     ///
     /// ```rust
-    /// use blueprint_sdk::JobCall;
-    /// use blueprint_sdk::job::call::Parts;
+    /// use blueprint_core::JobCall;
+    /// use blueprint_core::job::call::Parts;
     ///
     /// const MY_JOB_ID: u8 = 0;
     /// let parts = Parts::new(MY_JOB_ID);
@@ -191,7 +191,7 @@ impl<T> JobCall<T> {
     /// # Examples
     ///
     /// ```rust
-    /// use blueprint_sdk::job::call::JobCall;
+    /// use blueprint_core::job::call::JobCall;
     ///
     /// let call = JobCall::new(0, ());
     /// let new_call = call.map(|_| "Hello!");

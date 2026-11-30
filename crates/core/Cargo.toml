@@ -24,6 +24,9 @@ serde_json = { workspace = true, features = ["alloc"] }
 [dev-dependencies]
 tower = { workspace = true, features = ["util", "timeout", "limit", "load-shed", "steer", "filter"] }
 tokio = { workspace = true, features = ["full"] }
+# The doc examples that register a job on a `Router` need the router, which depends on this crate; a path-only
+# dev-dependency is stripped from the published manifest, so it adds no publish cycle (AGENTS.md).
+blueprint-router = { path = "../router" }
 
 [features]
 schema = ["dep:schemars"]

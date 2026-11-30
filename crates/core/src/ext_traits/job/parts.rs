@@ -23,9 +23,9 @@ pub trait JobCallPartsExt: sealed::Sealed + Sized {
     /// # Example
     ///
     /// ```
-    /// use blueprint_sdk::extract::FromRef;
-    /// use blueprint_sdk::{FromJobCallParts, JobCallPartsExt};
-    /// use blueprint_sdk::job::call::Parts;
+    /// use blueprint_core::extract::FromRef;
+    /// use blueprint_core::{FromJobCallParts, JobCallPartsExt};
+    /// use blueprint_core::job::call::Parts;
     ///
     /// struct MyExtractor {
     ///     requires_state: RequiresState,

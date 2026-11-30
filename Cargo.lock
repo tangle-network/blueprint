@@ -2986,6 +2986,7 @@ dependencies = [
 name = "blueprint-core"
 version = "0.2.4"
 dependencies = [
+ "blueprint-router",
  "bytes",
  "futures-util",
  "hashbrown 0.17.0",

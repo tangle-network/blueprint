@@ -32,8 +32,8 @@ pub trait JobCallExt: sealed::Sealed + Sized {
     /// # Example
     ///
     /// ```
-    /// use blueprint_sdk::extract::{FromJobCall, FromRef};
-    /// use blueprint_sdk::{JobCall, JobCallExt};
+    /// use blueprint_core::extract::{FromJobCall, FromRef};
+    /// use blueprint_core::{JobCall, JobCallExt};
     ///
     /// struct MyExtractor {
     ///     requires_context: RequiresContext,
