@@ -24,9 +24,9 @@ use core::convert::Infallible;
 /// long as it implements [`Send`] and [`Sync`].
 ///
 /// ```rust
-/// use blueprint_sdk::Router;
-/// use blueprint_sdk::job::JobWithoutContextExt;
-/// use blueprint_sdk::{IntoJobResult, JobResult};
+/// use blueprint_router::Router;
+/// use blueprint_core::job::JobWithoutContextExt;
+/// use blueprint_core::{IntoJobResult, JobResult};
 ///
 /// #[derive(Debug)]
 /// enum MyError {
@@ -64,8 +64,9 @@ use core::convert::Infallible;
 /// However, it might be necessary if you have a custom body type you want to return from a [`Job`]:
 ///
 /// ```rust
-/// use blueprint_sdk::job::JobWithoutContextExt;
-/// use blueprint_sdk::{IntoJobResult, JobResult, Router};
+/// use blueprint_core::job::JobWithoutContextExt;
+/// use blueprint_core::{IntoJobResult, JobResult};
+/// use blueprint_router::Router;
 /// use bytes::Bytes;
 /// use std::{
 ///     convert::Infallible,

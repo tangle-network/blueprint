@@ -24,7 +24,7 @@ pub use into_job_result_parts::JobResultParts;
 ///
 /// ```rust
 /// use blueprint_core::error::BoxError;
-/// use blueprint_sdk::job::result::Void;
+/// use blueprint_core::job::result::Void;
 ///
 /// async fn my_job() -> Result<Void, BoxError> {
 ///     Ok(Void)

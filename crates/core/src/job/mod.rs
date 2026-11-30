@@ -4,7 +4,7 @@
 //! Some examples of jobs:
 //!
 //! ```rust
-//! use blueprint_sdk::Bytes;
+//! use blueprint_core::Bytes;
 //!
 //! // Job that immediately returns an empty result.
 //! async fn unit() {}
@@ -66,9 +66,9 @@ pub use self::service::JobService;
 /// [`JobWithoutContextExt::into_service`] or [`Job::with_context`]:
 ///
 /// ```
-/// use blueprint_sdk::extract::Context;
-/// use blueprint_sdk::job::JobWithoutContextExt;
-/// use blueprint_sdk::{Job, JobCall};
+/// use blueprint_core::extract::Context;
+/// use blueprint_core::job::JobWithoutContextExt;
+/// use blueprint_core::{Job, JobCall};
 /// use tower::Service;
 ///
 /// // this job doesn't require any state
@@ -98,7 +98,7 @@ pub use self::service::JobService;
 /// fixed data for routes:
 ///
 /// ```
-/// use blueprint_sdk::Router;
+/// use blueprint_router::Router;
 /// use serde_json::json;
 ///
 /// const HELLO_JOB_ID: u32 = 0;
@@ -142,7 +142,8 @@ pub trait Job<T, Ctx>: Clone + Send + Sync + Sized + 'static {
     /// can be done like so:
     ///
     /// ```rust
-    /// use blueprint_sdk::{Job, Router};
+    /// use blueprint_core::Job;
+    /// use blueprint_router::Router;
     /// use tower::limit::{ConcurrencyLimit, ConcurrencyLimitLayer};
     ///
     /// async fn job() { /* ... */

@@ -15,8 +15,9 @@ use core::{
 /// # With `Router`
 ///
 /// ```
-/// use blueprint_sdk::extract::Context;
-/// use blueprint_sdk::{Job, Router};
+/// use blueprint_core::extract::Context;
+/// use blueprint_core::Job;
+/// use blueprint_router::Router;
 ///
 /// // The application context
 /// //
@@ -53,8 +54,8 @@ use core::{
 /// # With `Job`
 ///
 /// ```
-/// use blueprint_sdk::Job;
-/// use blueprint_sdk::extract::Context;
+/// use blueprint_core::Job;
+/// use blueprint_core::extract::Context;
 ///
 /// #[derive(Clone)]
 /// struct AppContext {}
@@ -74,8 +75,8 @@ use core::{
 /// [`Context`] only allows a single context type, but you can use [`FromRef`] to extract "sub-contexts":
 ///
 /// ```
-/// use blueprint_sdk::Router;
-/// use blueprint_sdk::extract::{Context, FromRef};
+/// use blueprint_router::Router;
+/// use blueprint_core::extract::{Context, FromRef};
 ///
 /// // the application context
 /// #[derive(Clone)]
@@ -129,8 +130,8 @@ use core::{
 /// to do it:
 ///
 /// ```rust
-/// use blueprint_sdk::extract::{FromJobCallParts, FromRef};
-/// use blueprint_sdk::job::call::Parts;
+/// use blueprint_core::extract::{FromJobCallParts, FromRef};
+/// use blueprint_core::job::call::Parts;
 /// use std::convert::Infallible;
 ///
 /// // the extractor your library provides
@@ -178,8 +179,8 @@ use core::{
 /// ## Example
 ///
 /// ```
-/// use blueprint_sdk::Router;
-/// use blueprint_sdk::extract::Context;
+/// use blueprint_router::Router;
+/// use blueprint_core::extract::Context;
 /// use std::sync::{Arc, Mutex};
 ///
 /// #[derive(Clone)]
