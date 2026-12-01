@@ -1,7 +1,7 @@
 //! Thin, durable process boundary. The SDK owns all provider and rental decisions.
 use super::schema::*;
 use blueprint_remote_providers::{
-    CloudProvisioner, ManagedResource, ResourceSpec,
+    CloudProvisioner, ManagedResource, ProviderFailure, ResourceSpec,
     managed::{ManagedResourceKind, ProviderCredentials, ProviderErrorCode},
 };
 use serde::{
@@ -29,11 +29,19 @@ pub(super) enum Operation {
     List,
     Destroy,
 }
-type Result<T> = std::result::Result<T, ProviderErrorCode>;
+/// The error is the code plus the provider's words; every `?` on an adapter call keeps both.
+type Result<T> = std::result::Result<T, ProviderFailure>;
 
-fn failure(code: ProviderErrorCode) -> Failure {
+/// A caller-side failure with no provider words to carry.
+fn code(code: ProviderErrorCode) -> ProviderFailure {
+    ProviderFailure::new(code)
+}
+
+fn failure(error: ProviderFailure) -> Failure {
     use ProviderErrorCode as E;
+    let code = error.code;
     Failure {
+        provider: (!error.detail.is_empty()).then_some(error.provider),
         code,
         message: match code {
             E::InvalidRequest => "Invalid cloud request",
@@ -51,6 +59,7 @@ fn failure(code: ProviderErrorCode) -> Failure {
             E::Indeterminate => "Provider assignment is indeterminate",
             E::ProviderError => "Provider operation failed",
         },
+        detail: error.detail,
         retryable: matches!(code, E::RateLimited | E::StillPresent | E::Indeterminate),
     }
 }
@@ -115,15 +124,15 @@ impl<'de> Deserialize<'de> for Unique {
 
 fn parse<T: DeserializeOwned + VersionedRequest>(input: &[u8]) -> Result<T> {
     let mut deserializer = serde_json::Deserializer::from_slice(input);
-    Unique::deserialize(&mut deserializer).map_err(|_| ProviderErrorCode::InvalidRequest)?;
+    Unique::deserialize(&mut deserializer).map_err(|_| code(ProviderErrorCode::InvalidRequest))?;
     deserializer
         .end()
-        .map_err(|_| ProviderErrorCode::InvalidRequest)?;
+        .map_err(|_| code(ProviderErrorCode::InvalidRequest))?;
     // Decode the canonical type directly: no Value round-trip loses input-only env.
     let request: T =
-        serde_json::from_slice(input).map_err(|_| ProviderErrorCode::InvalidRequest)?;
+        serde_json::from_slice(input).map_err(|_| code(ProviderErrorCode::InvalidRequest))?;
     if request.version() != SCHEMA_VERSION {
-        return Err(ProviderErrorCode::InvalidRequest);
+        return Err(code(ProviderErrorCode::InvalidRequest));
     }
     Ok(request)
 }
@@ -134,23 +143,23 @@ fn configured(credentials: Vec<ProviderCredentials>) -> Result<CloudProvisioner>
 
 fn spec(spec: &ResourceSpec) -> Result<()> {
     spec.validate()
-        .map_err(|_| ProviderErrorCode::InvalidRequest)?;
+        .map_err(|_| code(ProviderErrorCode::InvalidRequest))?;
     let qos = &spec.qos;
     if !qos.priority.is_finite()
         || !qos.sla_target.is_finite()
         || !qos.reliability_multiplier.is_finite()
     {
-        return Err(ProviderErrorCode::InvalidRequest);
+        return Err(code(ProviderErrorCode::InvalidRequest));
     }
     if qos.priority != 0.0 || qos.sla_target != 0.0 || qos.reliability_multiplier != 0.0 {
-        return Err(ProviderErrorCode::Unsupported);
+        return Err(code(ProviderErrorCode::Unsupported));
     }
     if spec
         .env
         .keys()
         .any(|key| key.eq_ignore_ascii_case("TANGLE_GPU_WORKER_TOKEN"))
     {
-        return Err(ProviderErrorCode::InvalidRequest);
+        return Err(code(ProviderErrorCode::InvalidRequest));
     }
     Ok(())
 }
@@ -163,13 +172,13 @@ fn rental_spec(request: &ResourceSpec) -> Result<Duration> {
             .as_ref()
             .is_none_or(|key| key.trim().is_empty())
     {
-        return Err(ProviderErrorCode::InvalidRequest);
+        return Err(code(ProviderErrorCode::InvalidRequest));
     }
     request
         .lease_duration_secs
         .filter(|seconds| *seconds > 0)
         .map(Duration::from_secs)
-        .ok_or(ProviderErrorCode::InvalidRequest)
+        .ok_or(code(ProviderErrorCode::InvalidRequest))
 }
 
 /// The CLI enrolls only owner-only roots (no group/other mode bits); the SDK refuses unsafe paths.
@@ -178,7 +187,7 @@ fn owner_only(root: &Path) -> Result<()> {
     if !std::fs::symlink_metadata(root).is_ok_and(|metadata| {
         std::os::unix::fs::PermissionsExt::mode(&metadata.permissions()).trailing_zeros() >= 6
     }) {
-        return Err(ProviderErrorCode::Conflict);
+        return Err(code(ProviderErrorCode::Conflict));
     }
     Ok(())
 }
@@ -195,7 +204,7 @@ fn public(resource: ManagedResource) -> Result<Resource> {
         && resource.is_present()
         && resource.expires_at.is_none()
     {
-        return Err(ProviderErrorCode::Indeterminate);
+        return Err(code(ProviderErrorCode::Indeterminate));
     }
     Ok(Resource {
         provider: resource.instance.provider,
@@ -222,7 +231,7 @@ fn public(resource: ManagedResource) -> Result<Resource> {
 }
 
 fn value(value: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(value).map_err(|_| ProviderErrorCode::ProviderError)
+    serde_json::to_value(value).map_err(|_| code(ProviderErrorCode::ProviderError))
 }
 
 async fn run(operation: Operation, input: &[u8]) -> Result<Value> {
@@ -230,7 +239,7 @@ async fn run(operation: Operation, input: &[u8]) -> Result<Value> {
         Operation::Catalog => {
             let schema = boundary_schema();
             let bytes =
-                serde_json::to_vec(&schema).map_err(|_| ProviderErrorCode::ProviderError)?;
+                serde_json::to_vec(&schema).map_err(|_| code(ProviderErrorCode::ProviderError))?;
             value(Catalog {
                 gpus: blueprint_core::gpu::catalog(),
                 providers: blueprint_remote_providers::managed::provider_catalog()?,
@@ -274,11 +283,11 @@ async fn run(operation: Operation, input: &[u8]) -> Result<Value> {
             let request: StateRequest = parse(input)?;
             owner_only(&request.state_dir)?;
             if std::fs::read_dir(&request.state_dir)
-                .map_err(|_| ProviderErrorCode::Conflict)?
+                .map_err(|_| code(ProviderErrorCode::Conflict))?
                 .next()
                 .is_some()
             {
-                return Err(ProviderErrorCode::Conflict);
+                return Err(code(ProviderErrorCode::Conflict));
             }
             configured(request.credentials)?
                 .initialize_lease_state_dir(&request.state_dir)
@@ -292,7 +301,7 @@ async fn run(operation: Operation, input: &[u8]) -> Result<Value> {
                 provisioner
                     .status_managed(&request.provider, &request.identity, &request.provider_id)
                     .await?
-                    .ok_or(ProviderErrorCode::NotFound)?,
+                    .ok_or(code(ProviderErrorCode::NotFound))?,
             )?)
         }
         Operation::List => {
@@ -328,7 +337,7 @@ pub(super) async fn execute(operation: Operation) -> color_eyre::Result<()> {
         .is_err()
         || input.len() > MAX_JSON_BYTES
     {
-        Err(ProviderErrorCode::InvalidRequest)
+        Err(code(ProviderErrorCode::InvalidRequest))
     } else {
         run(operation, &input).await
     };
@@ -357,7 +366,7 @@ pub(super) async fn execute(operation: Operation) -> color_eyre::Result<()> {
         output = serde_json::to_vec(&Rejection {
             schema_version: SCHEMA_VERSION,
             ok: false,
-            error: failure(ProviderErrorCode::InvalidRequest),
+            error: failure(code(ProviderErrorCode::InvalidRequest)),
         })?;
         failed = true;
     }
@@ -371,4 +380,56 @@ pub(super) async fn execute(operation: Operation) -> color_eyre::Result<()> {
         std::process::exit(2);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use blueprint_remote_providers::Error;
+
+    /// A provider that answered and said why carries its words to the wire, beside the code every decision reads.
+    #[test]
+    fn a_refused_rent_keeps_the_providers_reason() {
+        let refused = ProviderFailure::from(Error::HttpError(
+            "Vast.ai rent refused: insufficient funds".to_string(),
+        ));
+        let wire = serde_json::to_value(failure(refused)).expect("public JSON");
+        assert_eq!(wire["code"], "provider_error");
+        assert_eq!(wire["message"], "Provider operation failed");
+        assert_eq!(wire["detail"], "Vast.ai rent refused: insufficient funds");
+        assert_eq!(wire["retryable"], false);
+    }
+
+    /// A caller-side failure has no words to carry and no provider to name; the shape is unchanged for the orchestrator.
+    #[test]
+    fn a_caller_failure_has_no_detail() {
+        let wire = serde_json::to_value(failure(code(ProviderErrorCode::InvalidRequest)))
+            .expect("public JSON");
+        assert_eq!(wire["code"], "invalid_request");
+        assert!(
+            wire.get("detail").is_none(),
+            "an empty detail is omitted, not sent as an empty string"
+        );
+        assert!(wire.get("provider").is_none());
+    }
+
+    /// The code still drives retry: a 429 the client classified stays retryable and still carries no body it never had.
+    #[test]
+    fn the_code_still_drives_retry() {
+        let wire = serde_json::to_value(failure(code(ProviderErrorCode::RateLimited)))
+            .expect("public JSON");
+        assert_eq!(wire["code"], "rate_limited");
+        assert_eq!(wire["retryable"], true);
+    }
+
+    /// A provider's reason is bounded on the wire: a status line, never a response body.
+    #[test]
+    fn detail_is_bounded() {
+        let long = "x".repeat(blueprint_remote_providers::PROVIDER_FAILURE_DETAIL_MAX + 500);
+        let refused = ProviderFailure::from(Error::HttpError(long));
+        assert_eq!(
+            refused.detail.len(),
+            blueprint_remote_providers::PROVIDER_FAILURE_DETAIL_MAX
+        );
+    }
 }

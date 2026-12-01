@@ -91,6 +91,44 @@ pub struct ProviderQuote {
 pub struct ProviderFailure {
     pub provider: CloudProvider,
     pub code: ProviderErrorCode,
+    /// The provider's own words for the refusal, bounded; absent when the adapter gave none or the failure
+    /// was the caller's. On 2026-12-01 about forty-five GPU lease failures across two providers recorded only
+    /// their codes: the adapters held the response bodies and dropped them at the enum boundary.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+}
+
+/// The longest provider detail kept on the wire; enough for a status line, never a response body.
+pub const PROVIDER_FAILURE_DETAIL_MAX: usize = 500;
+
+impl ProviderFailure {
+    pub fn new(code: ProviderErrorCode) -> Self {
+        Self {
+            provider: CloudProvider::VastAi,
+            code,
+            detail: String::new(),
+        }
+    }
+}
+
+/// The code plus the adapter's words: an `HttpError` is a provider that answered and said why.
+impl From<crate::Error> for ProviderFailure {
+    fn from(error: crate::Error) -> Self {
+        use crate::Error as E;
+        match error {
+            E::HttpError(message) => Self {
+                detail: message.chars().take(PROVIDER_FAILURE_DETAIL_MAX).collect(),
+                ..Self::new(ProviderErrorCode::ProviderError)
+            },
+            other => Self::new(ProviderErrorCode::from(other)),
+        }
+    }
+}
+
+impl From<ProviderErrorCode> for ProviderFailure {
+    fn from(code: ProviderErrorCode) -> Self {
+        Self::new(code)
+    }
 }
 
 /// Public audit counters and commitments, deliberately not an execution recipe.
