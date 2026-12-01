@@ -20,6 +20,17 @@ pub struct VastAiAdapter {
     min_reliability: f64,
 }
 impl VastAiAdapter {
+    /// A refused call that Vast answered with HTTP 200 and `success: false`: the reason is in `error`, and it is
+    /// the diagnosis. Carried as the error's own words; `ProviderFailure` keeps it to the wire. A 429 never reaches
+    /// here (the client classifies it as `RateLimited`), so this is the provider saying no and saying why.
+    fn refused(what: &str, document: &Value) -> Error {
+        let reason = document["error"]
+            .as_str()
+            .map(str::trim)
+            .filter(|reason| !reason.is_empty())
+            .unwrap_or("no reason given");
+        Error::HttpError(format!("{what} refused: {reason}"))
+    }
     /// Environment binding shared with the generated credential descriptor.
     pub const API_KEY_ENV: &'static str = "VAST_AI_API_KEY";
 
@@ -208,7 +219,7 @@ impl VastAiAdapter {
             .await
             .map_err(|_| Error::Provider(ProviderErrorCode::Indeterminate))?;
         if document["success"].as_bool() != Some(true) {
-            return Err(Error::Provider(ProviderErrorCode::Indeterminate));
+            return Err(Self::refused("Vast.ai key read", &document));
         }
         let keys: Value = match &document["ssh_keys"] {
             Value::String(encoded) => serde_json::from_str(encoded)
@@ -405,7 +416,10 @@ impl ManagedProviderAdapter for VastAiAdapter {
             .await
             .map_err(|_| Error::Provider(ProviderErrorCode::Indeterminate))?;
         if document["success"].as_bool() != Some(true) {
-            return Err(Error::Provider(ProviderErrorCode::Indeterminate));
+            // Vast answers a refused rent with HTTP 200 and the reason in the body: no funds on the account, a key
+            // without instance permission, a machine that went away between the offer and the ask. The reason is
+            // the diagnosis; the bare code was every GPU lease failure of 2026-12-01 saying the same nothing.
+            return Err(Self::refused("Vast.ai rent", &document));
         }
         let id = document["new_contract"]
             .as_u64()
@@ -471,9 +485,10 @@ impl ManagedProviderAdapter for VastAiAdapter {
                 .json()
                 .await
                 .map_err(|_| Error::Provider(ProviderErrorCode::Indeterminate))?;
-            if document["success"].as_bool() != Some(true)
-                || !self.has_instance_key(&path, &key).await?
-            {
+            if document["success"].as_bool() != Some(true) {
+                return Err(Self::refused("Vast.ai ssh key add", &document));
+            }
+            if !self.has_instance_key(&path, &key).await? {
                 return Err(Error::Provider(ProviderErrorCode::Indeterminate));
             }
         }

@@ -84,6 +84,7 @@ pub(super) fn failure(provider: &CloudProvider, code: ProviderErrorCode) -> Prov
     ProviderFailure {
         provider: provider.clone(),
         code,
+        detail: String::new(),
     }
 }
 

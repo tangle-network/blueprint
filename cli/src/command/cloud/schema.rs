@@ -52,10 +52,18 @@ request!(ListRequest {
 });
 request!(DestroyRequest { state_dir: PathBuf, provider: CloudProvider, identity: ManagedLeaseIdentity, provider_id: Option<String> });
 
+/// A refusal as the process boundary reports it: the code every decision reads, and the provider's own
+/// words when it gave any. `message` is the code's line; `detail` is why.
 #[derive(Serialize, JsonSchema)]
 pub(super) struct Failure {
+    /// The provider that refused, when a provider did; a caller-side failure has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<CloudProvider>,
     pub code: ProviderErrorCode,
     pub message: &'static str,
+    /// The provider's reason for the refusal, bounded; omitted when the failure was the caller's own.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
     /// Reissuing a call never authorizes a new identity or a second rental.
     pub retryable: bool,
 }

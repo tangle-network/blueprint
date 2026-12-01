@@ -26,7 +26,8 @@ pub use core::{CloudProvider, Error, ResourceSpec, Result};
 pub use deployment::{DeploymentTracker, SshDeploymentClient};
 pub use infra::{CloudProvisioner, InstanceStatus, ProvisionedInstance};
 pub use managed::{
-    ManagedResource, ProviderCredentials, ProviderErrorCode, ProviderQuote, QuoteSet,
+    ManagedResource, PROVIDER_FAILURE_DETAIL_MAX, ProviderCredentials, ProviderErrorCode,
+    ProviderFailure, ProviderQuote, QuoteSet,
 };
 pub use monitoring::{HealthCheckResult, HealthMonitor, HealthStatus};
 pub use providers::{ProvisionedInfrastructure, ProvisioningConfig};
