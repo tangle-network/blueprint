@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.7](https://github.com/tangle-network/blueprint/compare/blueprint-qos-v0.2.6...blueprint-qos-v0.2.7) - 2026-11-30
+
+### Other
+
+- updated the following local packages: blueprint-crypto, blueprint-keystore, blueprint-remote-providers
+
 ## [0.2.6](https://github.com/tangle-network/blueprint/compare/blueprint-qos-v0.2.5...blueprint-qos-v0.2.6) - 2026-11-27
 
 ### Other

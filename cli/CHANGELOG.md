@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5](https://github.com/tangle-network/blueprint/compare/cargo-tangle-v0.7.4...cargo-tangle-v0.7.5) - 2026-11-30
+
+### Other
+
+- update Cargo.lock dependencies
+
 ## [0.7.4](https://github.com/tangle-network/blueprint/compare/cargo-tangle-v0.7.3...cargo-tangle-v0.7.4) - 2026-11-27
 
 ### Other
