@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.5](https://github.com/tangle-network/blueprint/compare/blueprint-sdk-v0.3.4...blueprint-sdk-v0.3.5) - 2026-12-08
+
+### Other
+
+- updated the following local packages: blueprint-core, blueprint-auth, blueprint-tangle-extra, blueprint-remote-providers, blueprint-crypto, blueprint-keystore, blueprint-clients, blueprint-manager-bridge, blueprint-networking, blueprint-gossip-primitives, blueprint-networking-agg-sig-gossip-extension, blueprint-tee, blueprint-qos, blueprint-router, blueprint-evm-extra, blueprint-runner, blueprint-chain-setup, blueprint-contexts, blueprint-testing-utils, blueprint-networking-round-based-extension, blueprint-producers-extra, blueprint-webhooks, blueprint-x402
+
 ## [0.3.4](https://github.com/tangle-network/blueprint/compare/blueprint-sdk-v0.3.3...blueprint-sdk-v0.3.4) - 2026-11-27
 
 ### Other
