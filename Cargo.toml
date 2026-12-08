@@ -196,7 +196,7 @@ blueprint-qos = { version = "0.2.6", path = "./crates/qos", default-features = f
 # Stores
 blueprint-stores = { version = "0.2.0", path = "./crates/stores", default-features = false }
 blueprint-store-local-database = { version = "0.2.0", path = "./crates/stores/local-database", default-features = false }
-rocksdb = { version = "0.21.0", default-features = false }
+rocksdb = { version = "0.25.0", default-features = false }
 
 # SDK
 blueprint-keystore = { version = "0.2.0", path = "./crates/keystore", default-features = false }
