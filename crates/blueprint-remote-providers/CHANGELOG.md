@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/tangle-network/blueprint/compare/blueprint-remote-providers-v0.5.3...blueprint-remote-providers-v0.6.0) - 2026-12-08
+
+### Fixed
+
+- *(cloud)* a refused GPU lease says why — the provider's reason rides beside its code (#1713)
+
 ## [0.5.3](https://github.com/tangle-network/blueprint/compare/blueprint-remote-providers-v0.5.2...blueprint-remote-providers-v0.5.3) - 2026-11-27
 
 ### Fixed

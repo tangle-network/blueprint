@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5](https://github.com/tangle-network/blueprint/compare/blueprint-core-v0.2.4...blueprint-core-v0.2.5) - 2026-12-08
+
+### Other
+
+- lock core's blueprint-router dev-dependency (#1712)
+
 ## [0.2.4](https://github.com/tangle-network/blueprint/compare/blueprint-core-v0.2.3...blueprint-core-v0.2.4) - 2026-11-13
 
 ### Other
