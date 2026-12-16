@@ -5,7 +5,7 @@ use blueprint_remote_providers::{
 use serde_json::{Value, json};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{method, path},
+    matchers::{method, path, path_regex},
 };
 
 async fn native_peer(uncertain_attach: bool) -> MockServer {
@@ -27,14 +27,18 @@ async fn native_peer(uncertain_attach: bool) -> MockServer {
         })
         .mount(&peer)
         .await;
+    // Like Vast, every search answers one ask per machine and picks it anew: 7001, then 7002, ...
+    let searches = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     Mock::given(method("POST")).and(path("/bundles/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"offers":[{
-            "id":7001,"gpu_name":"B200","num_gpus":8,"dph_total":150.0,"min_bid":129.0,"storage_total_cost":1.0,
+        .respond_with(move |_: &wiremock::Request| {
+            let ask = 7001 + searches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            ResponseTemplate::new(200).set_body_json(json!({"offers":[{
+            "id":ask,"machine_id":900,"gpu_name":"B200","num_gpus":8,"dph_total":150.0,"min_bid":129.0,"storage_total_cost":1.0,
             "reliability2":0.999,"verified":true,"rentable":true,"rented":false,
             "cpu_cores_effective":128,"cpu_ram":2048000,"disk_space":4096,"geolocation":"synthetic-region"
-        }]}))).mount(&peer).await;
+        }]}))}).mount(&peer).await;
     let created = native.clone();
-    Mock::given(method("PUT")).and(path("/asks/7001/"))
+    Mock::given(method("PUT")).and(path_regex(r"^/asks/70\d\d/$"))
         .respond_with(move |request: &wiremock::Request| {
             let body:Value=request.body_json().unwrap();
             *created.lock().unwrap()=json!({"id":8001,"label":body["label"],"image_runtype":body["runtype"],"actual_status":"running","intended_status":"running","gpu_name":"B200","num_gpus":8,"dph_total":150.0,"geolocation":"synthetic-region"});
@@ -269,5 +273,86 @@ async fn vast_attaches_the_requested_instance_key_and_preserves_explicit_workloa
             .filter(|r| r.method == "PUT")
             .count(),
         1
+    );
+}
+
+fn rental_spec(lease_id: &str) -> ResourceSpec {
+    let mut spec = ResourceSpec::basic();
+    spec.gpu_class = Some("nvidia-b200".into());
+    spec.gpu_count = Some(8);
+    spec.image = Some("example.invalid/workload:v1".into());
+    spec.ownership = Some(ManagedLeaseIdentity {
+        namespace: "synthetic-cell".into(),
+        lease_id: lease_id.into(),
+    });
+    spec.lease_duration_secs = Some(3600);
+    spec.validate().unwrap();
+    spec
+}
+
+/// Vast's search names a different ask for the same machine on each call. Every compute.gpu lease from 27 Nov
+/// to 16 Dec 2026 failed `no_stock` here: create re-searched and demanded the quoted ask id.
+#[tokio::test]
+async fn vast_rents_the_quoted_machine_when_its_search_names_another_ask() {
+    let peer = native_peer(false).await;
+    let credentials = serde_json::from_value(
+        json!({"provider":"vast-ai","api_key":"synthetic-provider-key","endpoint":peer.uri()}),
+    )
+    .unwrap();
+    let provisioner = CloudProvisioner::from_credentials(vec![credentials]).unwrap();
+    let spec = rental_spec("rotating-ask");
+    let book = provisioner.quotes(&spec).await.unwrap();
+    assert_eq!(book.quotes.len(), 1);
+    let rented = provisioner
+        .create_managed(&spec, &book.quotes[0].candidate)
+        .await
+        .expect("the quoted machine is still offered under another ask id");
+    assert_eq!(rented.instance.id, "8001");
+    let requests = peer.received_requests().await.unwrap();
+    let rents: Vec<_> = requests.iter().filter(|r| r.method == "PUT").collect();
+    assert_eq!(rents.len(), 1, "one rental");
+    assert_eq!(
+        rents[0].url.path(),
+        "/asks/7002/",
+        "create rents the ask its own search saw, not the quote's"
+    );
+}
+
+/// Vast enforces a minimum interval per endpoint and sends no Retry-After. Completion reads the instance right
+/// after the status read does, so a single 429 there failed a lease that had already rented its machine.
+#[tokio::test]
+async fn vast_rides_out_a_throttled_instance_read() {
+    let peer = native_peer(false).await;
+    Mock::given(method("GET"))
+        .and(path("/instances/8001/"))
+        .respond_with(ResponseTemplate::new(429).set_body_string("API requests too frequent"))
+        .with_priority(1)
+        .up_to_n_times(1)
+        .mount(&peer)
+        .await;
+    let credentials = serde_json::from_value(
+        json!({"provider":"vast-ai","api_key":"synthetic-provider-key","endpoint":peer.uri()}),
+    )
+    .unwrap();
+    let provisioner = CloudProvisioner::from_credentials(vec![credentials]).unwrap();
+    let spec = rental_spec("throttled-read");
+    let book = provisioner.quotes(&spec).await.unwrap();
+    provisioner
+        .create_managed(&spec, &book.quotes[0].candidate)
+        .await
+        .expect("one throttled read is resent after a pause");
+    let requests = peer.received_requests().await.unwrap();
+    assert_eq!(
+        requests.iter().filter(|r| r.method == "PUT").count(),
+        1,
+        "the rental is not repeated"
+    );
+    assert!(
+        requests
+            .iter()
+            .filter(|r| r.method == "GET" && r.url.path() == "/instances/8001/")
+            .count()
+            >= 2,
+        "the throttled read was resent"
     );
 }
