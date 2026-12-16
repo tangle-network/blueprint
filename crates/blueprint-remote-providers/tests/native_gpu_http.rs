@@ -266,9 +266,10 @@ async fn vast_search_and_bid_preserve_native_query_fields_and_requested_class() 
             match (request.method.as_str(), request.url.path()) {
                 ("POST", "/bundles/") => {
                     let body: Value = request.body_json().unwrap();
-                    let offers = [(7001,0.4),(7002,0.45)].into_iter()
-                        .filter(|(id,_)|body["id"]["eq"].as_u64().is_none_or(|requested|requested==*id))
-                        .map(|(id,bid)|json!({"id":id,"gpu_name":"B200","num_gpus":8,"dph_total":bid+0.1,
+                    // Vast's shape: each ask names its machine, and a search can filter by machine.
+                    let offers = [(7001,901,0.4),(7002,902,0.45)].into_iter()
+                        .filter(|(_,machine,_)|body["machine_id"]["eq"].as_u64().is_none_or(|requested|requested==*machine))
+                        .map(|(id,machine,bid)|json!({"id":id,"machine_id":machine,"gpu_name":"B200","num_gpus":8,"dph_total":bid+0.1,
                             "min_bid":bid,"storage_total_cost":0.0,"reliability2":0.999,"verified":true,"rentable":true,"rented":false,
                             "cpu_cores_effective":128,"cpu_ram":2048000,"disk_space":4096,"geolocation":"synthetic-region"})).collect::<Vec<_>>();
                     ResponseTemplate::new(200).set_body_json(json!({"offers":offers}))
@@ -351,7 +352,7 @@ async fn vast_search_and_bid_preserve_native_query_fields_and_requested_class() 
     let candidate = quotes
         .quotes
         .iter()
-        .find(|quote| quote.offer.native_id == "7002" && quote.offer.spot)
+        .find(|quote| quote.offer.native_id == "902" && quote.offer.spot)
         .unwrap();
     let other = provisioner
         .create_managed(&second, &candidate.candidate)
