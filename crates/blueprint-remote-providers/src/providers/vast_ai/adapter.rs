@@ -10,7 +10,8 @@ use crate::security::{
 use crate::{CloudProvider, Error, InstanceStatus, ProvisionedInstance, ResourceSpec, Result};
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 const BASE_URL: &str = "https://console.vast.ai/api/v0";
 pub struct VastAiAdapter {
@@ -18,6 +19,10 @@ pub struct VastAiAdapter {
     auth: ApiAuthentication,
     base_url: String,
     min_reliability: f64,
+    /// The ask each machine offered in this process's last search, keyed by (machine, spot). Vast's search returns
+    /// one ask per machine and picks it anew on every call (machine 144040 answered 59651494 and 59651491 seconds
+    /// apart, 16 Dec 2026), so an offer is the machine and create rents whichever ask that machine offers now.
+    asks: Mutex<HashMap<(String, bool), Value>>,
 }
 impl VastAiAdapter {
     /// A refused call that Vast answered with HTTP 200 and `success: false`: the reason is in `error`, and it is
@@ -66,6 +71,7 @@ impl VastAiAdapter {
             auth: ApiAuthentication::vast_ai(api_key),
             base_url: endpoint.trim_end_matches('/').into(),
             min_reliability: 0.95,
+            asks: Mutex::new(HashMap::new()),
         })
     }
     fn constraints(spec: &ResourceSpec) -> Result<()> {
@@ -94,7 +100,7 @@ impl VastAiAdapter {
         &self,
         spec: &ResourceSpec,
         spot: bool,
-        id: Option<&str>,
+        machine: Option<&str>,
     ) -> Result<Vec<Value>> {
         let mut query = json!({"verified":{"eq":true},"rentable":{"eq":true},"rented":{"eq":false},
             "num_gpus":{"eq":spec.gpu_count},"cpu_cores":{"gte":spec.cpu},"cpu_ram":{"gte":f64::from(spec.memory_gb)*1000.0},
@@ -110,8 +116,8 @@ impl VastAiAdapter {
                 .ok_or(Error::Provider(ProviderErrorCode::Unsupported))?;
             query["gpu_name"] = json!({"eq":sku});
         }
-        if let Some(id) = id {
-            query["id"] = json!({"eq":id.parse::<u64>().map_err(|_|Error::Provider(ProviderErrorCode::InvalidRequest))?});
+        if let Some(machine) = machine {
+            query["machine_id"] = json!({"eq":machine.parse::<u64>().map_err(|_|Error::Provider(ProviderErrorCode::InvalidRequest))?});
         }
         let response = self
             .http
@@ -261,6 +267,33 @@ impl VastAiAdapter {
             .map(|_| Some(document["instances"].clone()))
             .ok_or(Error::Provider(ProviderErrorCode::ProviderError))
     }
+
+    /// The ask `offer`'s machine offers now, within the quoted price: the one this process's offer search just saw,
+    /// or a fresh search of that machine when none did.
+    async fn current_ask(&self, spec: &ResourceSpec, offer: &NativeOffer) -> Result<Value> {
+        let seen = self
+            .asks
+            .lock()
+            .ok()
+            .and_then(|mut asks| asks.remove(&(offer.native_id.clone(), offer.spot)));
+        let ask = match seen {
+            Some(ask) => ask,
+            None => self
+                .search(spec, offer.spot, Some(offer.native_id.as_str()))
+                .await?
+                .into_iter()
+                .find(|raw| {
+                    raw["machine_id"].as_u64().map(|id| id.to_string()).as_deref()
+                        == Some(offer.native_id.as_str())
+                        && raw["num_gpus"].as_u64() == Some(u64::from(offer.gpu_count))
+                })
+                .ok_or(Error::Provider(ProviderErrorCode::NoStock))?,
+        };
+        if Self::price(&ask, offer.spot).is_none_or(|price| price > offer.hourly_cost_usd) {
+            return Err(Error::Provider(ProviderErrorCode::NoStock));
+        }
+        Ok(ask)
+    }
 }
 #[async_trait]
 impl ManagedProviderAdapter for VastAiAdapter {
@@ -278,7 +311,10 @@ impl ManagedProviderAdapter for VastAiAdapter {
                 continue;
             }
             for raw in self.search(spec, spot, None).await? {
-                let Some(id) = raw["id"].as_u64().filter(|id| *id > 0) else {
+                if raw["id"].as_u64().is_none_or(|id| id == 0) {
+                    continue;
+                }
+                let Some(machine) = raw["machine_id"].as_u64().filter(|id| *id > 0) else {
                     continue;
                 };
                 if raw["num_gpus"].as_u64() != Some(u64::from(count))
@@ -326,9 +362,12 @@ impl ManagedProviderAdapter for VastAiAdapter {
                 let Some(price) = Self::price(&raw, spot) else {
                     continue;
                 };
+                if let Ok(mut asks) = self.asks.lock() {
+                    asks.insert((machine.to_string(), spot), raw.clone());
+                }
                 offers.push(NativeOffer {
                     provider: CloudProvider::VastAi,
-                    native_id: id.to_string(),
+                    native_id: machine.to_string(),
                     instance_type: format!("{count}x {}", raw["gpu_name"].as_str().unwrap_or("")),
                     region: location.into(),
                     gpu_class: class.id.clone(),
@@ -382,31 +421,20 @@ impl ManagedProviderAdapter for VastAiAdapter {
         } else if let Some(command) = &spec.command {
             body["args"] = json!(command);
         }
+        let ask = self.current_ask(spec, offer).await?;
         if offer.spot {
-            let raw = self
-                .search(spec, true, Some(offer.native_id.as_str()))
-                .await?
-                .into_iter()
-                .find(|raw| {
-                    raw["id"].as_u64().map(|id| id.to_string()).as_deref()
-                        == Some(offer.native_id.as_str())
-                })
-                .ok_or(Error::Provider(ProviderErrorCode::NoStock))?;
-            if Self::price(&raw, true).is_none_or(|price| price > offer.hourly_cost_usd) {
-                return Err(Error::Provider(ProviderErrorCode::NoStock));
-            }
-            body["price"] = raw["min_bid"].clone();
+            body["price"] = ask["min_bid"].clone();
         }
+        let ask = ask["id"]
+            .as_u64()
+            .filter(|id| *id > 0)
+            .ok_or(Error::Provider(ProviderErrorCode::NoStock))?;
         metadata.check_deadline()?;
         let response = self
             .http
             .authenticated_request(
                 reqwest::Method::PUT,
-                &format!(
-                    "{}/asks/{}/",
-                    self.base_url,
-                    urlencoding::encode(&offer.native_id)
-                ),
+                &format!("{}/asks/{ask}/", self.base_url),
                 &self.auth,
                 Some(body),
             )
