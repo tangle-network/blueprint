@@ -41,6 +41,10 @@ async fn native_peer(uncertain_attach: bool) -> MockServer {
     Mock::given(method("PUT")).and(path_regex(r"^/asks/70\d\d/$"))
         .respond_with(move |request: &wiremock::Request| {
             let body:Value=request.body_json().unwrap();
+            // Live Vast, 16 Dec 2026, to a 304-character label: HTTP 400 and this body.
+            if body["label"].as_str().is_none_or(|label| label.len() > 256) {
+                return ResponseTemplate::new(400).set_body_json(json!({"success":false,"error":"invalid_args","msg":"error 400/3471:  Invalid args:  len(image) > 1024, or len(args) > 16384, or len(label) > 256"}));
+            }
             *created.lock().unwrap()=json!({"id":8001,"label":body["label"],"image_runtype":body["runtype"],"actual_status":"running","intended_status":"running","gpu_name":"B200","num_gpus":8,"dph_total":150.0,"geolocation":"synthetic-region"});
             ResponseTemplate::new(200).set_body_json(json!({"success":true,"new_contract":8001}))
         }).mount(&peer).await;
@@ -281,9 +285,10 @@ fn rental_spec(lease_id: &str) -> ResourceSpec {
     spec.gpu_class = Some("nvidia-b200".into());
     spec.gpu_count = Some(8);
     spec.image = Some("example.invalid/workload:v1".into());
+    // The orchestrator's own shape: namespace `<environment>-<cell>`, lease `gpu_<uuid>`.
     spec.ownership = Some(ManagedLeaseIdentity {
-        namespace: "synthetic-cell".into(),
-        lease_id: lease_id.into(),
+        namespace: "production-eu1".into(),
+        lease_id: format!("gpu_{lease_id:0>36}"),
     });
     spec.lease_duration_secs = Some(3600);
     spec.validate().unwrap();
