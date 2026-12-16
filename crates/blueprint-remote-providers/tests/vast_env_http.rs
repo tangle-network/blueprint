@@ -349,7 +349,10 @@ async fn vast_refuses_a_label_it_cannot_fit_before_renting() {
         blueprint_remote_providers::ProviderErrorCode::InvalidRequest
     );
     let requests = peer.received_requests().await.unwrap();
-    assert!(requests.iter().all(|r| r.method != "PUT"), "no rent was sent");
+    assert!(
+        requests.iter().all(|r| r.method != "PUT"),
+        "no rent was sent"
+    );
 }
 
 /// Vast enforces a minimum interval per endpoint and sends no Retry-After. Completion reads the instance right
