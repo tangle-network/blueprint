@@ -14,6 +14,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 const BASE_URL: &str = "https://console.vast.ai/api/v0";
+/// Vast refuses a rent whose label is longer: HTTP 400 `invalid_args`, "len(label) > 256" (live, 16 Dec 2026).
+const VAST_LABEL_MAX: usize = 256;
 pub struct VastAiAdapter {
     http: SecureHttpClient,
     auth: ApiAuthentication,
@@ -407,7 +409,11 @@ impl ManagedProviderAdapter for VastAiAdapter {
         for port in &spec.ports {
             native_env.insert(format!("-p {port}:{port}"), "1".into());
         }
-        let mut body = json!({"client_id":"me","image":image,"disk":spec.storage_gb,"label":metadata.label()?,"runtype":"args","target_state":"running",
+        let label = metadata.compact_label()?;
+        if label.len() > VAST_LABEL_MAX {
+            return Err(Error::Provider(ProviderErrorCode::InvalidRequest));
+        }
+        let mut body = json!({"client_id":"me","image":image,"disk":spec.storage_gb,"label":label,"runtype":"args","target_state":"running",
             "env":native_env});
         if spec.ssh_public_key.is_some() {
             body["runtype"] = json!("ssh_direc ssh_proxy");

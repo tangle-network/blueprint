@@ -313,6 +313,11 @@ async fn vast_rents_the_quoted_machine_when_its_search_names_another_ask() {
         .await
         .expect("the quoted machine is still offered under another ask id");
     assert_eq!(rented.instance.id, "8001");
+    assert_eq!(
+        Some((rented.namespace.clone(), rented.lease_id.clone())),
+        spec.ownership.map(|o| (o.namespace, o.lease_id)),
+        "the label Vast stored names the lease"
+    );
     let requests = peer.received_requests().await.unwrap();
     let rents: Vec<_> = requests.iter().filter(|r| r.method == "PUT").collect();
     assert_eq!(rents.len(), 1, "one rental");
@@ -321,6 +326,30 @@ async fn vast_rents_the_quoted_machine_when_its_search_names_another_ask() {
         "/asks/7002/",
         "create rents the ask its own search saw, not the quote's"
     );
+}
+
+/// A lease whose label cannot fit Vast's 256 characters is refused before any rent, not sent to be refused.
+#[tokio::test]
+async fn vast_refuses_a_label_it_cannot_fit_before_renting() {
+    let peer = native_peer(false).await;
+    let credentials = serde_json::from_value(
+        json!({"provider":"vast-ai","api_key":"synthetic-provider-key","endpoint":peer.uri()}),
+    )
+    .unwrap();
+    let provisioner = CloudProvisioner::from_credentials(vec![credentials]).unwrap();
+    let mut spec = rental_spec("long-namespace");
+    spec.ownership.as_mut().unwrap().namespace = "n".repeat(100);
+    let book = provisioner.quotes(&spec).await.unwrap();
+    let refused = provisioner
+        .create_managed(&spec, &book.quotes[0].candidate)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        blueprint_remote_providers::ProviderFailure::from(refused).code,
+        blueprint_remote_providers::ProviderErrorCode::InvalidRequest
+    );
+    let requests = peer.received_requests().await.unwrap();
+    assert!(requests.iter().all(|r| r.method != "PUT"), "no rent was sent");
 }
 
 /// Vast enforces a minimum interval per endpoint and sends no Retry-After. Completion reads the instance right
