@@ -6,6 +6,18 @@ use reqwest::{Client, Method, Response, header};
 use std::time::Duration;
 use url::{Host, Url};
 
+/// Waits before each resend of a request the provider answered 429. Vast enforces a minimum interval per endpoint
+/// and key and sends no `Retry-After` (docs.vast.ai/api-reference/rate-limits-and-errors); a lease reads the same
+/// instance twice in a row (status, then completion), so an unretried 429 failed it. A 429 is a refusal before any
+/// work, so a resend cannot act twice. 5 s in all, inside the caller's 10 s read bound.
+const RATE_LIMIT_BACKOFF: [Duration; 3] = [
+    Duration::from_millis(500),
+    Duration::from_millis(1500),
+    Duration::from_millis(3000),
+];
+/// The longest `Retry-After` honored before resending; a longer one answers `RateLimited` at once.
+const RATE_LIMIT_RETRY_AFTER_MAX: Duration = Duration::from_secs(5);
+
 pub struct SecureHttpClient {
     client: Client,
     origin: Option<String>,
@@ -193,12 +205,34 @@ impl SecureHttpClient {
         })
     }
 
-    async fn send(&self, request: reqwest::RequestBuilder) -> Result<Response> {
+    async fn send(&self, mut request: reqwest::RequestBuilder) -> Result<Response> {
         const MAX_BODY: usize = 10 * 1024 * 1024;
-        let mut response = request
-            .send()
-            .await
-            .map_err(|_| Error::Provider(ProviderErrorCode::Indeterminate))?;
+        let mut waits = RATE_LIMIT_BACKOFF.iter();
+        let mut response = loop {
+            let resend = request.try_clone();
+            let response = request
+                .send()
+                .await
+                .map_err(|_| Error::Provider(ProviderErrorCode::Indeterminate))?;
+            if response.status() != reqwest::StatusCode::TOO_MANY_REQUESTS {
+                break response;
+            }
+            let retry_after = response
+                .headers()
+                .get(header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<u64>().ok())
+                .map(Duration::from_secs);
+            match (resend, waits.next()) {
+                (Some(resend), Some(wait))
+                    if retry_after.is_none_or(|after| after <= RATE_LIMIT_RETRY_AFTER_MAX) =>
+                {
+                    tokio::time::sleep(retry_after.unwrap_or(*wait)).await;
+                    request = resend;
+                }
+                _ => break response,
+            }
+        };
         let status = response.status();
         if !status.is_success() && status != reqwest::StatusCode::NOT_FOUND {
             return Err(Error::Provider(match status.as_u16() {
