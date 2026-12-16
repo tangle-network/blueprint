@@ -356,3 +356,33 @@ async fn vast_rides_out_a_throttled_instance_read() {
         "the throttled read was resent"
     );
 }
+
+/// A rent refused with a 4xx says why: the 16 Dec 2026 compute.gpu attempts recorded a bare `provider_error`.
+#[tokio::test]
+async fn vast_carries_the_reason_of_a_refused_rent() {
+    let peer = native_peer(false).await;
+    let refusal = json!({"success":false,"error":"invalid_args","msg":"synthetic\n refusal"});
+    Mock::given(method("PUT"))
+        .and(path_regex(r"^/asks/\d+/$"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(refusal))
+        .with_priority(1)
+        .mount(&peer)
+        .await;
+    let credentials = serde_json::from_value(
+        json!({"provider":"vast-ai","api_key":"synthetic-provider-key","endpoint":peer.uri()}),
+    )
+    .unwrap();
+    let provisioner = CloudProvisioner::from_credentials(vec![credentials]).unwrap();
+    let spec = rental_spec("refused-rent");
+    let book = provisioner.quotes(&spec).await.unwrap();
+    let refused = provisioner
+        .create_managed(&spec, &book.quotes[0].candidate)
+        .await
+        .unwrap_err();
+    let failure = blueprint_remote_providers::ProviderFailure::from(refused);
+    assert_eq!(
+        failure.code,
+        blueprint_remote_providers::ProviderErrorCode::ProviderError
+    );
+    assert_eq!(failure.detail, "HTTP 400: invalid_args: synthetic refusal");
+}

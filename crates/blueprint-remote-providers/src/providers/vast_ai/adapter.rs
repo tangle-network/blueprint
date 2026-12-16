@@ -283,7 +283,10 @@ impl VastAiAdapter {
                 .await?
                 .into_iter()
                 .find(|raw| {
-                    raw["machine_id"].as_u64().map(|id| id.to_string()).as_deref()
+                    raw["machine_id"]
+                        .as_u64()
+                        .map(|id| id.to_string())
+                        .as_deref()
                         == Some(offer.native_id.as_str())
                         && raw["num_gpus"].as_u64() == Some(u64::from(offer.gpu_count))
                 })

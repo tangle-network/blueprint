@@ -235,13 +235,16 @@ impl SecureHttpClient {
         };
         let status = response.status();
         if !status.is_success() && status != reqwest::StatusCode::NOT_FOUND {
-            return Err(Error::Provider(match status.as_u16() {
-                401 | 403 => ProviderErrorCode::AuthRejected,
-                402 => ProviderErrorCode::Quota,
-                429 => ProviderErrorCode::RateLimited,
-                500..=599 => ProviderErrorCode::Indeterminate,
-                _ => ProviderErrorCode::ProviderError,
-            }));
+            return Err(match status.as_u16() {
+                401 | 403 => Error::Provider(ProviderErrorCode::AuthRejected),
+                402 => Error::Provider(ProviderErrorCode::Quota),
+                429 => Error::Provider(ProviderErrorCode::RateLimited),
+                500..=599 => Error::Provider(ProviderErrorCode::Indeterminate),
+                code => match refusal_reason(&mut response).await {
+                    Some(reason) => Error::HttpError(format!("HTTP {code}: {reason}")),
+                    None => Error::Provider(ProviderErrorCode::ProviderError),
+                },
+            });
         }
         if response
             .content_length()
@@ -338,6 +341,37 @@ impl SecureHttpClient {
         self.authenticated_request(Method::DELETE, url, auth, None)
             .await
     }
+}
+
+/// The reason a provider gave for refusing a request: the string `error` code and the first string `msg`, `message`
+/// or `detail` of a small JSON body, printable ASCII only and at most 300 characters. A bare 400 hid why GPU rentals
+/// failed (16 Dec 2026). Any other body yields nothing.
+async fn refusal_reason(response: &mut Response) -> Option<String> {
+    const LIMIT: usize = 16 * 1024;
+    let mut body = Vec::new();
+    while let Ok(Some(chunk)) = response.chunk().await {
+        if chunk.len() > LIMIT - body.len() {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    let document: serde_json::Value = serde_json::from_slice(&body).ok()?;
+    let text = ["msg", "message", "detail"]
+        .iter()
+        .find_map(|field| document[*field].as_str());
+    let reason = match (document["error"].as_str(), text) {
+        (Some(code), Some(text)) => format!("{code}: {text}"),
+        (code, text) => code.or(text)?.to_owned(),
+    };
+    let reason: String = reason
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .take(300)
+        .collect();
+    (!reason.is_empty()).then_some(reason)
 }
 
 /// API authentication methods
