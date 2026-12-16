@@ -163,7 +163,8 @@ impl AzureManagedAdapter {
             .post_form(&url, &ApiAuthentication::None, &form)
             .await
         {
-            Err(Error::Provider(ProviderErrorCode::ProviderError)) => {
+            // A refused token exchange is a credential refusal, with or without a stated reason.
+            Err(Error::Provider(ProviderErrorCode::ProviderError) | Error::HttpError(_)) => {
                 return Err(Error::Provider(ProviderErrorCode::AuthRejected));
             }
             result => result?,

@@ -128,7 +128,8 @@ async fn a_refusal_after_the_rental_fences_it_instead_of_renting_again() {
         .and(path_regex("^/pods/.+$"))
         .respond_with(ResponseTemplate::new(429))
         .with_priority(1)
-        .up_to_n_times(1)
+        // The client resends a 429 three times; a refusal that outlasts them reaches the allocator.
+        .up_to_n_times(4)
         .mount(&peer)
         .await;
     let credentials = serde_json::from_value(json!({

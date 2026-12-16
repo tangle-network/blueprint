@@ -184,12 +184,47 @@ impl ManagedMetadata {
             .map_err(|_| Error::Provider(ProviderErrorCode::InvalidRequest))
     }
 
+    /// [`Self::label`]'s record without its keys, for a provider whose label is short: Vast refuses one over 256
+    /// characters, and the keyed form of an orchestrator lease runs to 304. Lossless; [`Self::from_label`] reads both.
+    pub fn compact_label(&self) -> Result<String> {
+        serde_json::to_string(&(
+            &self.identity.namespace,
+            &self.identity.lease_id,
+            &self.request_fingerprint,
+            self.created_at,
+            self.expires_at,
+            self.endpoint_port,
+        ))
+        .map(|json| format!("bpg2:{json}"))
+        .map_err(|_| Error::Provider(ProviderErrorCode::InvalidRequest))
+    }
+
     pub fn from_label(label: &str) -> Result<Option<Self>> {
-        let Some(json) = label.strip_prefix("bpg1:") else {
+        let conflict = |_| Error::Provider(ProviderErrorCode::Conflict);
+        let metadata: Self = if let Some(json) = label.strip_prefix("bpg1:") {
+            serde_json::from_str(json).map_err(conflict)?
+        } else if let Some(json) = label.strip_prefix("bpg2:") {
+            let (namespace, lease_id, request_fingerprint, created_at, expires_at, endpoint_port): (
+                String,
+                String,
+                String,
+                DateTime<Utc>,
+                DateTime<Utc>,
+                Option<u16>,
+            ) = serde_json::from_str(json).map_err(conflict)?;
+            Self {
+                identity: ManagedLeaseIdentity {
+                    namespace,
+                    lease_id,
+                },
+                request_fingerprint,
+                created_at,
+                expires_at,
+                endpoint_port,
+            }
+        } else {
             return Ok(None);
         };
-        let metadata: Self =
-            serde_json::from_str(json).map_err(|_| Error::Provider(ProviderErrorCode::Conflict))?;
         metadata.validate()?;
         Ok(Some(metadata))
     }

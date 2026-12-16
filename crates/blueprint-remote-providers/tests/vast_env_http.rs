@@ -5,7 +5,7 @@ use blueprint_remote_providers::{
 use serde_json::{Value, json};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{method, path},
+    matchers::{method, path, path_regex},
 };
 
 async fn native_peer(uncertain_attach: bool) -> MockServer {
@@ -27,16 +27,24 @@ async fn native_peer(uncertain_attach: bool) -> MockServer {
         })
         .mount(&peer)
         .await;
+    // Like Vast, every search answers one ask per machine and picks it anew: 7001, then 7002, ...
+    let searches = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     Mock::given(method("POST")).and(path("/bundles/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"offers":[{
-            "id":7001,"gpu_name":"B200","num_gpus":8,"dph_total":150.0,"min_bid":129.0,"storage_total_cost":1.0,
+        .respond_with(move |_: &wiremock::Request| {
+            let ask = 7001 + searches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            ResponseTemplate::new(200).set_body_json(json!({"offers":[{
+            "id":ask,"machine_id":900,"gpu_name":"B200","num_gpus":8,"dph_total":150.0,"min_bid":129.0,"storage_total_cost":1.0,
             "reliability2":0.999,"verified":true,"rentable":true,"rented":false,
             "cpu_cores_effective":128,"cpu_ram":2048000,"disk_space":4096,"geolocation":"synthetic-region"
-        }]}))).mount(&peer).await;
+        }]}))}).mount(&peer).await;
     let created = native.clone();
-    Mock::given(method("PUT")).and(path("/asks/7001/"))
+    Mock::given(method("PUT")).and(path_regex(r"^/asks/70\d\d/$"))
         .respond_with(move |request: &wiremock::Request| {
             let body:Value=request.body_json().unwrap();
+            // Live Vast, 16 Dec 2026, to a 304-character label: HTTP 400 and this body.
+            if body["label"].as_str().is_none_or(|label| label.len() > 256) {
+                return ResponseTemplate::new(400).set_body_json(json!({"success":false,"error":"invalid_args","msg":"error 400/3471:  Invalid args:  len(image) > 1024, or len(args) > 16384, or len(label) > 256"}));
+            }
             *created.lock().unwrap()=json!({"id":8001,"label":body["label"],"image_runtype":body["runtype"],"actual_status":"running","intended_status":"running","gpu_name":"B200","num_gpus":8,"dph_total":150.0,"geolocation":"synthetic-region"});
             ResponseTemplate::new(200).set_body_json(json!({"success":true,"new_contract":8001}))
         }).mount(&peer).await;
@@ -270,4 +278,148 @@ async fn vast_attaches_the_requested_instance_key_and_preserves_explicit_workloa
             .count(),
         1
     );
+}
+
+fn rental_spec(lease_id: &str) -> ResourceSpec {
+    let mut spec = ResourceSpec::basic();
+    spec.gpu_class = Some("nvidia-b200".into());
+    spec.gpu_count = Some(8);
+    spec.image = Some("example.invalid/workload:v1".into());
+    // The orchestrator's own shape: namespace `<environment>-<cell>`, lease `gpu_<uuid>`.
+    spec.ownership = Some(ManagedLeaseIdentity {
+        namespace: "production-eu1".into(),
+        lease_id: format!("gpu_{lease_id:0>36}"),
+    });
+    spec.lease_duration_secs = Some(3600);
+    spec.validate().unwrap();
+    spec
+}
+
+/// Vast's search names a different ask for the same machine on each call. Every compute.gpu lease from 27 Nov
+/// to 16 Dec 2026 failed `no_stock` here: create re-searched and demanded the quoted ask id.
+#[tokio::test]
+async fn vast_rents_the_quoted_machine_when_its_search_names_another_ask() {
+    let peer = native_peer(false).await;
+    let credentials = serde_json::from_value(
+        json!({"provider":"vast-ai","api_key":"synthetic-provider-key","endpoint":peer.uri()}),
+    )
+    .unwrap();
+    let provisioner = CloudProvisioner::from_credentials(vec![credentials]).unwrap();
+    let spec = rental_spec("rotating-ask");
+    let book = provisioner.quotes(&spec).await.unwrap();
+    assert_eq!(book.quotes.len(), 1);
+    let rented = provisioner
+        .create_managed(&spec, &book.quotes[0].candidate)
+        .await
+        .expect("the quoted machine is still offered under another ask id");
+    assert_eq!(rented.instance.id, "8001");
+    assert_eq!(
+        Some((rented.namespace.clone(), rented.lease_id.clone())),
+        spec.ownership.map(|o| (o.namespace, o.lease_id)),
+        "the label Vast stored names the lease"
+    );
+    let requests = peer.received_requests().await.unwrap();
+    let rents: Vec<_> = requests.iter().filter(|r| r.method == "PUT").collect();
+    assert_eq!(rents.len(), 1, "one rental");
+    assert_eq!(
+        rents[0].url.path(),
+        "/asks/7002/",
+        "create rents the ask its own search saw, not the quote's"
+    );
+}
+
+/// A lease whose label cannot fit Vast's 256 characters is refused before any rent, not sent to be refused.
+#[tokio::test]
+async fn vast_refuses_a_label_it_cannot_fit_before_renting() {
+    let peer = native_peer(false).await;
+    let credentials = serde_json::from_value(
+        json!({"provider":"vast-ai","api_key":"synthetic-provider-key","endpoint":peer.uri()}),
+    )
+    .unwrap();
+    let provisioner = CloudProvisioner::from_credentials(vec![credentials]).unwrap();
+    let mut spec = rental_spec("long-namespace");
+    spec.ownership.as_mut().unwrap().namespace = "n".repeat(100);
+    let book = provisioner.quotes(&spec).await.unwrap();
+    let refused = provisioner
+        .create_managed(&spec, &book.quotes[0].candidate)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        blueprint_remote_providers::ProviderFailure::from(refused).code,
+        blueprint_remote_providers::ProviderErrorCode::InvalidRequest
+    );
+    let requests = peer.received_requests().await.unwrap();
+    assert!(
+        requests.iter().all(|r| r.method != "PUT"),
+        "no rent was sent"
+    );
+}
+
+/// Vast enforces a minimum interval per endpoint and sends no Retry-After. Completion reads the instance right
+/// after the status read does, so a single 429 there failed a lease that had already rented its machine.
+#[tokio::test]
+async fn vast_rides_out_a_throttled_instance_read() {
+    let peer = native_peer(false).await;
+    Mock::given(method("GET"))
+        .and(path("/instances/8001/"))
+        .respond_with(ResponseTemplate::new(429).set_body_string("API requests too frequent"))
+        .with_priority(1)
+        .up_to_n_times(1)
+        .mount(&peer)
+        .await;
+    let credentials = serde_json::from_value(
+        json!({"provider":"vast-ai","api_key":"synthetic-provider-key","endpoint":peer.uri()}),
+    )
+    .unwrap();
+    let provisioner = CloudProvisioner::from_credentials(vec![credentials]).unwrap();
+    let spec = rental_spec("throttled-read");
+    let book = provisioner.quotes(&spec).await.unwrap();
+    provisioner
+        .create_managed(&spec, &book.quotes[0].candidate)
+        .await
+        .expect("one throttled read is resent after a pause");
+    let requests = peer.received_requests().await.unwrap();
+    assert_eq!(
+        requests.iter().filter(|r| r.method == "PUT").count(),
+        1,
+        "the rental is not repeated"
+    );
+    assert!(
+        requests
+            .iter()
+            .filter(|r| r.method == "GET" && r.url.path() == "/instances/8001/")
+            .count()
+            >= 2,
+        "the throttled read was resent"
+    );
+}
+
+/// A rent refused with a 4xx says why: the 16 Dec 2026 compute.gpu attempts recorded a bare `provider_error`.
+#[tokio::test]
+async fn vast_carries_the_reason_of_a_refused_rent() {
+    let peer = native_peer(false).await;
+    let refusal = json!({"success":false,"error":"invalid_args","msg":"synthetic\n refusal"});
+    Mock::given(method("PUT"))
+        .and(path_regex(r"^/asks/\d+/$"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(refusal))
+        .with_priority(1)
+        .mount(&peer)
+        .await;
+    let credentials = serde_json::from_value(
+        json!({"provider":"vast-ai","api_key":"synthetic-provider-key","endpoint":peer.uri()}),
+    )
+    .unwrap();
+    let provisioner = CloudProvisioner::from_credentials(vec![credentials]).unwrap();
+    let spec = rental_spec("refused-rent");
+    let book = provisioner.quotes(&spec).await.unwrap();
+    let refused = provisioner
+        .create_managed(&spec, &book.quotes[0].candidate)
+        .await
+        .unwrap_err();
+    let failure = blueprint_remote_providers::ProviderFailure::from(refused);
+    assert_eq!(
+        failure.code,
+        blueprint_remote_providers::ProviderErrorCode::ProviderError
+    );
+    assert_eq!(failure.detail, "HTTP 400: invalid_args: synthetic refusal");
 }
