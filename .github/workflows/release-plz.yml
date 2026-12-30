@@ -89,7 +89,7 @@ jobs:
           cargo hakari remove-deps -y
 
       - name: Install build prerequisites for the semver-check builds
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler libprotobuf-dev libgmp-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler libprotobuf-dev libgmp-dev libclang-dev # librocksdb-sys 0.19 links libclang when it builds
 
       - uses: ./.github/actions/free-disk-space
       - name: Run release-plz (creates tags & releases, but doesn't publish)
