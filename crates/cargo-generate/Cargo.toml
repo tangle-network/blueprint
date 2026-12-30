@@ -144,7 +144,7 @@ version = "^1.13"
 version = "~1.0"
 
 [dependencies.rhai]
-version = "~1.25"
+version = "~1.27"
 
 [dependencies.sanitize-filename]
 version = "~0.6"
