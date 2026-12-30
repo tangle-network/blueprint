@@ -735,11 +735,11 @@ fn ovh_requests_carry_ovhs_signature() {
         "{}",
         stdout(&output)
     );
-    // OVH answers a bad signature 400; the client keeps provider error bodies out of the output.
+    // OVH answers a bad signature 400; the output carries the reason OVH gives.
     let output = machine.cli_with(&["status", "i-ovh"], None, &peer.env("wrong"));
     assert!(!output.status.success(), "{}", stdout(&output));
     assert!(
-        stdout(&output).contains("unknown (Provider operation failed: provider_error)"),
+        stdout(&output).contains("unknown (HTTP error: HTTP 400: Invalid signature)"),
         "{}",
         stdout(&output)
     );
