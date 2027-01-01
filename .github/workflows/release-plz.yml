@@ -43,6 +43,32 @@ jobs:
           elif grep -q "^release = false" release-plz.toml 2>/dev/null; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "Releases disabled in release-plz.toml"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            git fetch --no-tags origin main
+            head=$(git rev-parse HEAD)
+            tip=$(git rev-parse origin/main)
+            if [ "$head" = "$tip" ]; then
+              echo "enabled=true" >> "$GITHUB_OUTPUT"
+              echo "Releases enabled"
+            else
+              # paths-ignore means a later .github-only or dist-workspace.toml push
+              # does not start this workflow. Keep this run unless the newer tip
+              # itself contains a release-eligible change.
+              set +e
+              git diff --quiet "$head" "$tip" -- . ':(exclude,glob).github/**' ':(exclude)dist-workspace.toml'
+              diff_status=$?
+              set -e
+              if [ "$diff_status" -eq 0 ]; then
+                echo "enabled=true" >> "$GITHUB_OUTPUT"
+                echo "Newer main $tip changed only ignored paths; keeping release run for $head"
+              elif [ "$diff_status" -eq 1 ]; then
+                echo "enabled=false" >> "$GITHUB_OUTPUT"
+                echo "Skipping superseded main commit $head; origin/main is $tip"
+              else
+                echo "::error::Could not compare $head with origin/main $tip"
+                exit 1
+              fi
+            fi
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
             echo "Releases enabled"
@@ -77,6 +103,11 @@ jobs:
         run: git checkout --detach "$(git for-each-ref --sort=-creatordate --format='%(objectname)' refs/tags | head -1)"
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry and build artifacts
+        uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          cache-on-failure: true
 
       - name: Install cargo-hakari
         uses: taiki-e/install-action@v2
