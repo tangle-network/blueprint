@@ -1,0 +1,26 @@
+#!/usr/bin/env sh
+# Keep the commit-time ratchets in the global hook owner, including when this
+# repo overrides hooksPath; older hosts have only loc-ratchet.
+g="$(git config --global core.hooksPath || true)"
+r="$g/ratchets"; [ -x "$r" ] || r="$g/loc-ratchet"
+if [ -x "$r" ]; then
+  "$r" || exit $?
+fi
+
+# Format staged Rust files. A file with edits left out of this commit stays as it is staged.
+if command -v rustfmt >/dev/null 2>&1; then
+  files=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.rs$' || true)
+  partial=$(git diff --name-only)
+  if [ -n "$files" ] && [ -n "$partial" ]; then
+    whole=$(printf '%s\n' "$files" | grep -Fxv -e "$partial" || true)
+    if [ "$whole" != "$files" ]; then
+      printf 'pre-commit: not fixed, because they also have edits you did not stage:\n%s\n' \
+        "$(printf '%s\n' "$files" | grep -Fx -e "$partial")" >&2
+    fi
+    files=$whole
+  fi
+  if [ -n "$files" ]; then
+    printf '%s\n' "$files" | xargs rustfmt --edition 2021
+    printf '%s\n' "$files" | xargs git add
+  fi
+fi
