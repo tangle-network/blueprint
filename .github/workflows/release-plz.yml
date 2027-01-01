@@ -45,12 +45,29 @@ jobs:
             echo "Releases disabled in release-plz.toml"
           elif [ "$GITHUB_EVENT_NAME" = push ]; then
             git fetch --no-tags origin main
-            if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
-              echo "enabled=false" >> "$GITHUB_OUTPUT"
-              echo "Skipping superseded main commit $(git rev-parse HEAD); origin/main is $(git rev-parse origin/main)"
-            else
+            head=$(git rev-parse HEAD)
+            tip=$(git rev-parse origin/main)
+            if [ "$head" = "$tip" ]; then
               echo "enabled=true" >> "$GITHUB_OUTPUT"
               echo "Releases enabled"
+            else
+              # paths-ignore means a later .github-only or dist-workspace.toml push
+              # does not start this workflow. Keep this run unless the newer tip
+              # itself contains a release-eligible change.
+              set +e
+              git diff --quiet "$head" "$tip" -- . ':(exclude,glob).github/**' ':(exclude)dist-workspace.toml'
+              diff_status=$?
+              set -e
+              if [ "$diff_status" -eq 0 ]; then
+                echo "enabled=true" >> "$GITHUB_OUTPUT"
+                echo "Newer main $tip changed only ignored paths; keeping release run for $head"
+              elif [ "$diff_status" -eq 1 ]; then
+                echo "enabled=false" >> "$GITHUB_OUTPUT"
+                echo "Skipping superseded main commit $head; origin/main is $tip"
+              else
+                echo "::error::Could not compare $head with origin/main $tip"
+                exit 1
+              fi
             fi
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
