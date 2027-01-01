@@ -1,36 +1,60 @@
-#!/usr/bin/env sh
-# Pre-push typechecks the crates whose files are being pushed.
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
+# Pre-push checks the crates named by the commits on stdin.
 
 if ! command -v cargo >/dev/null 2>&1; then
   printf 'pre-push: install the Rust toolchain first\n' >&2
   exit 1
 fi
 
-remote_sha=""
-while read -r local_ref local_sha remote_ref remote_sha_in; do
-  remote_sha=$remote_sha_in
+zero=0000000000000000000000000000000000000000
+head=$(git rev-parse HEAD)
+changed=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$local_sha" != "$head" ]; then
+    printf 'pre-push: check out %s before pushing it\n' "$local_ref" >&2
+    exit 1
+  fi
+  if [ "$remote_sha" = "$zero" ]; then
+    base=$(git merge-base "$local_sha" origin/main 2>/dev/null || git rev-parse "$local_sha")
+  else
+    base=$remote_sha
+  fi
+  changed="$changed
+$(git diff --name-only "$base" "$local_sha")"
 done
 
-if [ -z "${remote_sha:-}" ] || [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
-  base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD)
-else
-  base=$remote_sha
-fi
-
-changed=$(git diff --name-only "$base" HEAD || true)
-crates=$(printf '%s\n' "$changed" | awk -F/ '
-  $1=="cli" {print "cli"}
-  $1=="crates" && $2!="" {print $2}
-')
-
-# A workspace manifest change can affect every crate.
 if printf '%s\n' "$changed" | grep -Eq '^(Cargo.toml|Cargo.lock|rust-toolchain.toml)$'; then
   cargo check --frozen --workspace --tests
   exit 0
 fi
 
-printf '%s\n' "$crates" | sort -u | while read -r crate; do
+package_name() {
+  dir=$1
+  while [ "$dir" != "." ] && [ "$dir" != "/" ]; do
+    if [ -f "$dir/Cargo.toml" ]; then
+      awk '
+        /^\[package\]/ { in_package=1; next }
+        /^\[/ { in_package=0 }
+        in_package && /^name[[:space:]]*=/ {
+          line=$0
+          sub(/^name[[:space:]]*=[[:space:]]*"/, "", line)
+          sub(/".*/, "", line)
+          print line
+          exit
+        }
+      ' "$dir/Cargo.toml"
+      return
+    fi
+    dir=$(dirname "$dir")
+  done
+}
+
+printf '%s\n' "$changed" | while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  package_name "$(dirname "$file")"
+done | sort -u | while read -r crate; do
   [ -n "$crate" ] || continue
   cargo check --frozen -p "$crate" --tests
 done

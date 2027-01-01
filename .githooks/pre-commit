@@ -1,4 +1,5 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
+set -euo pipefail
 # Keep the commit-time ratchets in the global hook owner, including when this
 # repo overrides hooksPath; older hosts have only loc-ratchet.
 g="$(git config --global core.hooksPath || true)"
@@ -7,20 +8,27 @@ if [ -x "$r" ]; then
   "$r" || exit $?
 fi
 
-# Format staged Rust files. A file with edits left out of this commit stays as it is staged.
+# Format the staged Rust blob, not the working tree, so rustfmt cannot rewrite
+# an unstaged child module reached from a staged parent.
 if command -v rustfmt >/dev/null 2>&1; then
-  files=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.rs$' || true)
-  partial=$(git diff --name-only)
-  if [ -n "$files" ] && [ -n "$partial" ]; then
-    whole=$(printf '%s\n' "$files" | grep -Fxv -e "$partial" || true)
-    if [ "$whole" != "$files" ]; then
-      printf 'pre-commit: not fixed, because they also have edits you did not stage:\n%s\n' \
-        "$(printf '%s\n' "$files" | grep -Fx -e "$partial")" >&2
+  staged=$(mktemp)
+  partial=$(mktemp)
+  trap 'rm -f "$staged" "$partial"' EXIT
+  git diff --cached --name-only -z --diff-filter=ACMR > "$staged"
+  git diff --name-only -z > "$partial"
+  while IFS= read -r -d '' file; do
+    case $file in
+      *.rs) ;;
+      *) continue ;;
+    esac
+    if grep -zFxq -- "$file" "$partial"; then
+      printf 'pre-commit: not fixed, because it also has edits you did not stage:\n%s\n' "$file" >&2
+      continue
     fi
-    files=$whole
-  fi
-  if [ -n "$files" ]; then
-    printf '%s\n' "$files" | xargs rustfmt --edition 2021
-    printf '%s\n' "$files" | xargs git add
-  fi
+    formatted=$(mktemp)
+    git show ":$file" | rustfmt --edition 2021 --emit stdout > "$formatted"
+    cat "$formatted" > "$file"
+    rm -f "$formatted"
+    git add -- "$file" < /dev/null
+  done < "$staged"
 fi
