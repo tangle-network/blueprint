@@ -1,0 +1,36 @@
+#!/usr/bin/env sh
+# Pre-push typechecks the crates whose files are being pushed.
+set -eu
+
+if ! command -v cargo >/dev/null 2>&1; then
+  printf 'pre-push: install the Rust toolchain first\n' >&2
+  exit 1
+fi
+
+remote_sha=""
+while read -r local_ref local_sha remote_ref remote_sha_in; do
+  remote_sha=$remote_sha_in
+done
+
+if [ -z "${remote_sha:-}" ] || [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
+  base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD)
+else
+  base=$remote_sha
+fi
+
+changed=$(git diff --name-only "$base" HEAD || true)
+crates=$(printf '%s\n' "$changed" | awk -F/ '
+  $1=="cli" {print "cli"}
+  $1=="crates" && $2!="" {print $2}
+')
+
+# A workspace manifest change can affect every crate.
+if printf '%s\n' "$changed" | grep -Eq '^(Cargo.toml|Cargo.lock|rust-toolchain.toml)$'; then
+  cargo check --frozen --workspace --tests
+  exit 0
+fi
+
+printf '%s\n' "$crates" | sort -u | while read -r crate; do
+  [ -n "$crate" ] || continue
+  cargo check --frozen -p "$crate" --tests
+done

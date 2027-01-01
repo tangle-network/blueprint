@@ -11,6 +11,7 @@ Inspect the directory and source exports instead of maintaining generated direct
 Use [rust-toolchain.toml](rust-toolchain.toml), the workspace manifests, and [.config/nextest.toml](.config/nextest.toml) for current toolchain and check configuration.
 Read features from the affected manifest; preserve supported `no_std` and optional-feature builds.
 Use `cargo fmt --all` for formatting and `taplo fmt` for manifest formatting under the repository configuration.
+After clone, run `sh scripts/enable-githooks.sh` so pre-commit formats staged Rust files and pre-push checks the crates those commits change. A failed hook setup prints a warning and leaves the command successful.
 
 Start with crate-scoped checks, then run the broader local checks required by the change.
 Do not infer workspace coverage from an unqualified `cargo test` command or a feature-gated suite that skipped its cases.
