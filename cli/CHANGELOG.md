@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5](https://github.com/tangle-network/blueprint/compare/cargo-tangle-v0.7.4...cargo-tangle-v0.7.5) - 2027-01-02
+
+### Fixed
+
+- *(cloud)* a refused GPU lease says why — the provider's reason rides beside its code (#1713)
+
+### Other
+
+- *(cargo-tangle)* expect the reason OVH gives when it refuses a signature (#1738)
+
 ## [0.7.4](https://github.com/tangle-network/blueprint/compare/cargo-tangle-v0.7.3...cargo-tangle-v0.7.4) - 2026-11-27
 
 ### Other

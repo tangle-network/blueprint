@@ -2678,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-anvil-testing-utils"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -2715,7 +2715,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-auth"
-version = "0.2.5"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2784,7 +2784,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-cargo-generate"
-version = "0.23.12"
+version = "0.23.13"
 dependencies = [
  "anstyle",
  "anyhow",
@@ -2832,14 +2832,14 @@ dependencies = [
 
 [[package]]
 name = "blueprint-chain-setup"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "blueprint-chain-setup-anvil",
 ]
 
 [[package]]
 name = "blueprint-chain-setup-anvil"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "alloy-contract",
  "alloy-provider",
@@ -2869,7 +2869,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-client-evm"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "alloy-consensus",
  "alloy-json-rpc",
@@ -2900,7 +2900,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-client-tangle"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "alloy-contract",
  "alloy-network",
@@ -2935,7 +2935,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-clients"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "blueprint-client-core",
  "blueprint-client-evm",
@@ -2963,7 +2963,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-contexts"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "blueprint-client-tangle",
  "blueprint-clients",
@@ -2976,7 +2976,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-core"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "blueprint-router",
  "bytes",
@@ -2994,7 +2994,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-core-testing-utils"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "blueprint-auth",
  "blueprint-clients",
@@ -3013,7 +3013,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-crypto"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blueprint-crypto-bls",
  "blueprint-crypto-bn254",
@@ -3046,7 +3046,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-crypto-bn254"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ark-bn254 0.6.0",
  "ark-ec 0.6.0",
@@ -3138,7 +3138,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-evm-extra"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "alloy-consensus",
  "alloy-network",
@@ -3169,7 +3169,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-faas"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "aws-config",
@@ -3197,7 +3197,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-gossip-primitives"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "bincode",
@@ -3219,7 +3219,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-keystore"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "alloy-network",
  "alloy-primitives",
@@ -3273,7 +3273,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-manager"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "alloy-contract",
  "alloy-network",
@@ -3359,7 +3359,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-manager-bridge"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "blueprint-auth",
  "blueprint-core",
@@ -3391,7 +3391,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-networking"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "alloy-primitives",
  "bincode",
@@ -3417,7 +3417,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-networking-agg-sig-gossip-extension"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bincode",
  "bitvec",
@@ -3446,7 +3446,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-networking-round-based-extension"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "blueprint-core",
  "blueprint-crypto",
@@ -3474,7 +3474,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-pricing-engine"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "alloy-dyn-abi",
  "alloy-network",
@@ -3539,7 +3539,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-producers-extra"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "blueprint-core",
  "chrono",
@@ -3567,7 +3567,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-qos"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "alloy-network",
  "alloy-primitives",
@@ -3618,7 +3618,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-remote-providers"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -3686,7 +3686,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-router"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "blueprint-core",
  "blueprint-sdk",
@@ -3702,7 +3702,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-runner"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "alloy-contract",
  "alloy-primitives",
@@ -3745,7 +3745,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-sdk"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "alloy",
  "alloy-json-abi",
@@ -3819,7 +3819,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-tangle-aggregation-svc"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "alloy-contract",
  "alloy-network",
@@ -3850,7 +3850,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-tangle-extra"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "alloy",
  "alloy-network",
@@ -3896,7 +3896,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-tee"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "aws-config",
  "aws-sdk-ec2",
@@ -3932,7 +3932,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-testing-utils"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "blueprint-anvil-testing-utils",
  "blueprint-core-testing-utils",
@@ -3940,7 +3940,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-webhooks"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "axum",
  "blueprint-core",
@@ -3967,7 +3967,7 @@ dependencies = [
 
 [[package]]
 name = "blueprint-x402"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "alloy-primitives",
  "alloy-provider",
@@ -4218,7 +4218,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-tangle"
-version = "0.7.4"
+version = "0.7.5"
 dependencies = [
  "alloy-contract",
  "alloy-dyn-abi",
