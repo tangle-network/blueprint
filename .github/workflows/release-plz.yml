@@ -78,26 +78,21 @@ jobs:
     name: Release-plz
     permissions:
       actions: write
-      contents: read
+      contents: write
+      pull-requests: write
     needs: check-release-enabled
     if: needs.check-release-enabled.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     # Bound a stalled publish run while leaving room for registry rate limits; batch-publish.sh paces every crate, and a whole-workspace release publishes all of them.
     timeout-minutes: 180
     steps:
-      # Generating a GitHub token, so that PRs and tags created by
-      # the release-plz-action can trigger actions workflows.
-      - name: Generate GitHub token
-        uses: actions/create-github-app-token@v3
-        id: generate-token
-        with:
-          app-id: ${{ secrets.WEBB_SPIDER_APP_ID }}
-          private-key: ${{ secrets.WEBB_SPIDER_PRIV_KEY }}
+      # The job token stays valid until this job ends. cargo-semver-checks now runs past the
+      # one-hour installation-token lifetime, and the later branch create then returns 401.
+      # The dispatch step below starts Release when this job token pushes the cargo-tangle tag.
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          token: ${{ steps.generate-token.outputs.token }}
       - name: Checkout the newest release commit (recovery)
         if: inputs.recover-tagged == true
         run: git checkout --detach "$(git for-each-ref --sort=-creatordate --format='%(objectname)' refs/tags | head -1)"
@@ -128,7 +123,7 @@ jobs:
         id: release-plz
         uses: release-plz/action@v0.5
         env:
-          GITHUB_TOKEN: ${{ steps.generate-token.outputs.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
           CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback # cargo-semver-checks resolves a fresh lockfile; keep dependencies the pinned rustc can build (alloy 2.5.0 needs 1.94.1)
           CXXFLAGS: -include cstdint # librocksdb-sys 0.11 (RocksDB 8.1.1) does not compile on GCC 13 without it, as in examples/incredible-squaring/.cargo/config.toml
